@@ -7,6 +7,7 @@ import static org.openmetadata.schema.type.EventType.ENTITY_DELETED;
 import static org.openmetadata.schema.type.EventType.ENTITY_UPDATED;
 import static org.openmetadata.service.apps.bundles.insights.DataInsightsApp.getDataStreamName;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -119,6 +120,7 @@ import org.openmetadata.service.exception.PreconditionFailedException;
 import org.openmetadata.service.exception.SettingsManagedByEnvironmentException;
 import org.openmetadata.service.fernet.Fernet;
 import org.openmetadata.service.governance.workflows.WorkflowHandler;
+import org.openmetadata.service.jdbi3.SystemTokenDAOs.StoredSettingJson;
 import org.openmetadata.service.jdbi3.SystemTokenDAOs.SystemDAO;
 import org.openmetadata.service.jdbi3.SystemTokenDAOs.SystemDAO.SecuritySettingsUpdate;
 import org.openmetadata.service.llm.LLMClientHolder;
@@ -133,6 +135,7 @@ import org.openmetadata.service.search.SearchHealthStatus;
 import org.openmetadata.service.search.SearchRepository;
 import org.openmetadata.service.search.vector.client.EmbeddingClient;
 import org.openmetadata.service.search.vector.client.OpenAIEmbeddingClient;
+import org.openmetadata.service.search.vector.client.VertexAIEmbeddingClient;
 import org.openmetadata.service.secrets.masker.PasswordEntityMasker;
 import org.openmetadata.service.security.AuthenticationCodeFlowHandler;
 import org.openmetadata.service.security.Authorizer;
@@ -189,6 +192,9 @@ public class SystemRepository implements DeploymentSettingPreparer {
   private static final Set<String> SYSTEM_BOT_TYPES = Set.of(Entity.BOT, Entity.USER);
   private static final String UNUSABLE_TOKEN_LINE = "Token not usable: bot %s (%s)";
   private static final String LDAP_VALIDATION_KEY = "LDAP";
+  private static final String ENCRYPTION_KEY_VALIDATION_KEY = "Encryption Key";
+  private static final String OWN_ENCRYPTION_KEY_MESSAGE =
+      "Stored secrets are encrypted with a Fernet key of this deployment's own.";
   private static final String PUBLIC_KEY_URLS_PATH = "/publicKeyUrls";
   private static final String PATCH_OPERATION = "op";
   private static final String PATCH_PATH = "path";
@@ -218,6 +224,9 @@ public class SystemRepository implements DeploymentSettingPreparer {
     JWT_TOKEN("Validate that the ingestion-bot JWT token can be properly decoded."),
     MIGRATION("Validate that all the necessary migrations have been properly executed."),
     LDAP("Validate that the login LDAP directory is reachable and accepts the lookup account."),
+    ENCRYPTION_KEY(
+        "Validate that stored secrets are encrypted with a key of this deployment's own, not the"
+            + " default shipped with OpenMetadata."),
     SEARCH_REINDEX(
         "Validate that every deployed search index was built from the current index mapping "
             + "(i.e. no reindex is pending)."),
@@ -255,18 +264,31 @@ public class SystemRepository implements DeploymentSettingPreparer {
     return dao.getAggregatedServicesCount(filter.getCondition());
   }
 
+  /** Lists every stored setting that can be read; one unreadable row does not hide the others. */
   public ResultList<Settings> listAllConfigs() {
-    List<Settings> settingsList = null;
+    List<Settings> settingsList = new ArrayList<>();
+    for (StoredSettingJson row : dao.getAllConfigJson()) {
+      Settings settings = readableSettings(row.configType(), row.json());
+      if (settings != null) {
+        settingsList.add(settings);
+      }
+    }
+    return new ResultList<>(settingsList, null, null, settingsList.size());
+  }
+
+  /** The stored setting, or null when it is not stored or no longer matches its schema. */
+  private static Settings readableSettings(final String configType, final String json) {
+    Settings settings = null;
     try {
-      settingsList = dao.getAllConfig();
-    } catch (Exception ex) {
-      LOG.error("Error while trying fetch all Settings {}", ex.getMessage());
+      settings =
+          json == null
+              ? null
+              : CollectionDAO.SettingsRowMapper.getSettings(
+                  SettingsType.fromValue(configType), json);
+    } catch (JsonParsingException | IllegalArgumentException ex) {
+      LOG.error("Skipping stored setting {} that does not match its schema", configType, ex);
     }
-    int count = 0;
-    if (settingsList != null) {
-      count = settingsList.size();
-    }
-    return new ResultList<>(settingsList, null, null, count);
+    return settings;
   }
 
   public Settings getConfigWithKey(String key) {
@@ -563,11 +585,12 @@ public class SystemRepository implements DeploymentSettingPreparer {
   @Transaction
   public Response createOrUpdate(final Settings setting) {
     OpenMetadataBaseUrlValidator.validate(setting);
-    final Settings oldValue = dao.getConfigWithKey(setting.getConfigType().toString());
-    preserveEmailSettings(setting, oldValue);
-    updateSetting(setting, storedValueOf(oldValue));
+    final SettingsType type = setting.getConfigType();
+    final String storedJson = dao.getConfigJsonWithKey(type.value());
+    preserveEmailSettings(setting, readableSettings(type.value(), storedJson));
+    updateSetting(setting, valueOf(type, storedJson));
     prepareFetchedSettings(setting);
-    if (oldValue == null) {
+    if (storedJson == null) {
       return (new RestUtil.PutResponse<>(Response.Status.CREATED, setting, ENTITY_CREATED))
           .toResponse();
     } else {
@@ -885,18 +908,34 @@ public class SystemRepository implements DeploymentSettingPreparer {
       JsonUtils.validateJsonSchema(authorizerConfig, AuthorizerConfiguration.class);
       setting.setConfigValue(authorizerConfig);
     }
-    return storageJsonOf(setting);
+    return readableStorageJsonOf(setting);
+  }
+
+  /**
+   * Refuses a value the settings reads cannot map back to its type, such as an unknown enum value:
+   * once stored, it would hide the setting from every read and fail every later write.
+   * ADR:2026-12-15-a-setting-is-stored-only-if-its-read-maps-it
+   */
+  private static String readableStorageJsonOf(final Settings setting) {
+    final String json = storageJsonOf(setting);
+    try {
+      CollectionDAO.SettingsRowMapper.getSettings(setting.getConfigType(), json);
+    } catch (JsonParsingException | IllegalArgumentException ex) {
+      throw new BadRequestException(
+          String.format(
+              "Invalid %s: %s",
+              setting.getConfigType().value(),
+              ex.getCause() instanceof JsonProcessingException cause
+                  ? cause.getOriginalMessage()
+                  : ex.getMessage()),
+          ex);
+    }
+    return json;
   }
 
   /** The stored value of a setting, with its secrets decrypted; null when it is not stored. */
   private JsonNode storedValueOf(final SettingsType type) {
     return valueOf(type, dao.getConfigJsonWithKey(type.value()));
-  }
-
-  private static JsonNode storedValueOf(final Settings stored) {
-    return stored == null || stored.getConfigValue() == null
-        ? null
-        : decryptedValue(stored.getConfigType(), JsonUtils.valueToTree(stored.getConfigValue()));
   }
 
   private static JsonNode valueOf(final SettingsType type, final String storedJson) {
@@ -1170,6 +1209,7 @@ public class SystemRepository implements DeploymentSettingPreparer {
 
     validation.setAdditionalProperty(
         "Object Storage", getObjectStorageValidation(applicationConfig));
+    addEncryptionKeyValidation(validation);
     validation.setAdditionalProperty(REINDEX_STATUS_VALIDATION_KEY, getReindexStatusValidation());
     validation.setAdditionalProperty(
         SYSTEM_BOTS_VALIDATION_KEY, getSystemBotsValidation(applicationConfig, jwtFilter));
@@ -1361,6 +1401,18 @@ public class SystemRepository implements DeploymentSettingPreparer {
 
   public void addExtraValidations(
       OpenMetadataApplicationConfig applicationConfig, ValidationResponse validation) {}
+
+  @VisibleForTesting
+  static void addEncryptionKeyValidation(ValidationResponse validation) {
+    StepValidation step =
+        new StepValidation().withDescription(ValidationStepDescription.ENCRYPTION_KEY.key);
+    validation.setAdditionalProperty(
+        ENCRYPTION_KEY_VALIDATION_KEY,
+        Fernet.getInstance()
+            .getKeyWarning()
+            .map(warning -> step.withPassed(false).withMessage(warning))
+            .orElseGet(() -> step.withPassed(true).withMessage(OWN_ENCRYPTION_KEY_MESSAGE)));
+  }
 
   /** Only an LDAP login depends on the directory, so only then does the status report on it. */
   @VisibleForTesting
@@ -1603,15 +1655,24 @@ public class SystemRepository implements DeploymentSettingPreparer {
       LLMConfiguration llmConfig, LLMEmbeddingsConfig embeddings) {
     String message = "Google provider selected but google configuration block is missing";
     if (embeddings.getGoogle() != null) {
-      LLMGoogleConfig googleCreds = llmConfig.getGoogle();
-      String googleEndpoint =
-          googleCreds == null || nullOrEmpty(googleCreds.getEndpoint())
-              ? "generativelanguage.googleapis.com"
-              : googleCreds.getEndpoint();
+      LLMGoogleConfig google = llmConfig.getGoogle();
+      String destination;
+      if (VertexAIEmbeddingClient.isVertexConfigured(google)) {
+        destination =
+            String.format(
+                "Vertex AI project: %s, location: %s (Application Default Credentials)",
+                google.getVertexProject(), google.getVertexLocation());
+      } else {
+        String endpoint =
+            google == null || nullOrEmpty(google.getEndpoint())
+                ? "generativelanguage.googleapis.com"
+                : google.getEndpoint();
+        destination = "endpoint: " + endpoint;
+      }
       message =
           String.format(
-              "Google configuration: endpoint: %s, embeddingModelId: %s, embeddingDimension: %s",
-              googleEndpoint,
+              "Google configuration: %s, embeddingModelId: %s, embeddingDimension: %s",
+              destination,
               embeddings.getGoogle().getEmbeddingModelId(),
               embeddings.getGoogle().getEmbeddingDimension());
     }
@@ -2106,7 +2167,10 @@ public class SystemRepository implements DeploymentSettingPreparer {
     FieldError error = null;
     if (provider == AuthProvider.SAML && authConfig.getSamlConfiguration() != null) {
       error = SamlValidator.validateSecurityConfiguration(authConfig.getSamlConfiguration());
-    } else if (provider != null && authConfig.getClientType() == ClientType.CONFIDENTIAL) {
+    } else if (SecurityConfigurationManager.isOidcProvider(provider)
+        && authConfig.getClientType() == ClientType.CONFIDENTIAL) {
+      // Only an OIDC provider uses the OIDC block: one left over from an earlier setup is not
+      // shown on the LDAP or Basic page, so it must not block their saves.
       error =
           AuthenticationCodeFlowHandler.unusableClientAuthentication(
                   authConfig.getOidcConfiguration())
