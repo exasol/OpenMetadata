@@ -24,6 +24,7 @@ DOCKER_IMAGE = f"exasol/docker-db:{DB_VERSION}"
 DOCKER_PULL_ATTEMPTS = 3
 DOCKER_PULL_RETRY_SECONDS = 10
 SCHEMA_NAME = "OPENMETADATA_QUERY_TEST"
+SCHEMA_COMMENT = "Schema used by the Exasol query tests"
 TABLE_NAME = "DATATYPES"
 SIMILAR_TABLE_NAME = f"{TABLE_NAME}_EXTRA"
 VIEW_NAME = f"VIEW_{TABLE_NAME}"
@@ -61,6 +62,7 @@ def wait_for_system_table(
 def _prepare_exasol_objects(engine: Engine) -> None:
     setup_statements = [
         f"CREATE SCHEMA IF NOT EXISTS {SCHEMA_NAME}",
+        f"COMMENT ON SCHEMA {SCHEMA_NAME} IS '{SCHEMA_COMMENT}'",
         f"DROP TABLE IF EXISTS {SCHEMA_NAME}.{TABLE_NAME}",
         f"DROP TABLE IF EXISTS {SCHEMA_NAME}.{SIMILAR_TABLE_NAME}",
         f"DROP VIEW IF EXISTS {SCHEMA_NAME}.{VIEW_NAME}",
