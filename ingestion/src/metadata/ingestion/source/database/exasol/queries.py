@@ -62,6 +62,6 @@ EXASOL_GET_SCHEMA_COMMENTS = textwrap.dedent(
     SELECT
       schema_name AS "schema",
       schema_comment AS "comment"
-    FROM EXA_ALL_SCHEMAS
+    FROM SYS.EXA_ALL_SCHEMAS
     """
 )

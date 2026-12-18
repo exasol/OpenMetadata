@@ -107,8 +107,53 @@ class ExasolSchemaDescriptionTest(TestCase):
     def setUp(self):
         self.source = ExasolSource.__new__(ExasolSource)
         self.source.engine = MagicMock()
-        # Exasol stores unquoted names in upper case; the inspector hands out lower case ones.
-        self.source.engine.dialect.normalize_name.side_effect = str.lower
+        self.dialect = self.source.engine.dialect
+
+    def load(self, comments):
+        # The dialect already normalizes names, so the keys are what the inspector hands out.
+        self.dialect.get_multi_schema_comment.return_value = {
+            schema: {"text": text} for schema, text in comments.items()
+        }
+        self.source.set_schema_description_map()
+
+    def test_comment_becomes_the_description_under_the_inspector_name(self):
+        self.load({"retail": "Retail data"})
+
+        assert self.source.get_schema_description("retail") == "Retail data"
+
+    def test_one_query_serves_all_schemas(self):
+        self.load({"retail": "Retail data", "staging": None})
+
+        self.source.get_schema_description("retail")
+        self.source.get_schema_description("staging")
+
+        self.dialect.get_multi_schema_comment.assert_called_once()
+
+    def test_schema_without_comment_has_no_description(self):
+        self.load({"staging": None})
+
+        assert self.source.get_schema_description("staging") is None
+
+    def test_empty_comment_has_no_description(self):
+        self.load({"empty": ""})
+
+        assert self.source.get_schema_description("empty") is None
+
+    def test_unknown_schema_has_no_description(self):
+        self.load({})
+
+        assert self.source.get_schema_description("missing") is None
+
+
+class ExasolSchemaDescriptionFallbackTest(TestCase):
+    """Without sqlalchemy-exasol >= 7.3.0 (Python < 3.11.5) the source reads EXA_ALL_SCHEMAS itself."""
+
+    def setUp(self):
+        self.source = ExasolSource.__new__(ExasolSource)
+        self.source.engine = MagicMock()
+        dialect = self.source.engine.dialect
+        del dialect.get_multi_schema_comment
+        dialect.normalize_name.side_effect = str.lower
         self.connection = self.source.engine.connect.return_value.__enter__.return_value
 
     def load(self, rows):
@@ -116,34 +161,17 @@ class ExasolSchemaDescriptionTest(TestCase):
         self.source.set_schema_description_map()
 
     def test_comment_becomes_the_description_under_the_inspector_name(self):
-        self.load([{"schema": "RETAIL", "comment": "Retail data"}])
-
-        assert self.source.get_schema_description("retail") == "Retail data"
-
-    def test_one_query_serves_all_schemas(self):
         self.load([{"schema": "RETAIL", "comment": "Retail data"}, {"schema": "STAGING", "comment": None}])
 
-        self.source.get_schema_description("retail")
-        self.source.get_schema_description("staging")
-
-        self.connection.execute.assert_called_once()
+        assert self.source.get_schema_description("retail") == "Retail data"
+        assert self.source.get_schema_description("staging") is None
         (statement,) = self.connection.execute.call_args.args
         assert str(statement) == EXASOL_GET_SCHEMA_COMMENTS
-
-    def test_schema_without_comment_has_no_description(self):
-        self.load([{"schema": "STAGING", "comment": None}])
-
-        assert self.source.get_schema_description("staging") is None
 
     def test_empty_comment_has_no_description(self):
         self.load([{"schema": "EMPTY", "comment": ""}])
 
         assert self.source.get_schema_description("empty") is None
-
-    def test_unknown_schema_has_no_description(self):
-        self.load([])
-
-        assert self.source.get_schema_description("missing") is None
 
 
 def test_exasol_connection_supports_profiler():
