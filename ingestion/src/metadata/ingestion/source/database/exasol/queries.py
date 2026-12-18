@@ -56,3 +56,12 @@ EXASOL_SYSTEM_METRICS_QUERY = textwrap.dedent(
       AND s.sql_text NOT LIKE '/* {"app": "dbt", %} */%'
 """
 )
+
+EXASOL_GET_SCHEMA_COMMENTS = textwrap.dedent(
+    """
+    SELECT
+      schema_name AS "schema",
+      schema_comment AS "comment"
+    FROM SYS.EXA_ALL_SCHEMAS
+    """
+)

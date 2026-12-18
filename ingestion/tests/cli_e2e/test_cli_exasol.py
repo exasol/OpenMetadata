@@ -21,6 +21,7 @@ import yaml
 from sqlalchemy import text
 
 from ingestion.tests.integration.sources.database.exasol.base import wait_for_system_table
+from metadata.generated.schema.entity.data.databaseSchema import DatabaseSchema
 from metadata.generated.schema.entity.data.table import Table
 from metadata.ingestion.api.status import Status
 from metadata.ingestion.source.database.exasol.queries import EXASOL_SQL_STATEMENT
@@ -36,6 +37,7 @@ SCHEMA_NAME = "openmetadata_schema"
 TABLE_NAME = "datatypes"
 VIEW_NAME = f"view_{TABLE_NAME}"
 JOIN_TABLE_NAME = "IGNORE_TABLE"
+SCHEMA_COMMENT = "OpenMetadata Exasol CLI schema comment"
 TABLE_COMMENT = "OpenMetadata Exasol CLI table comment"
 COLUMN_COMMENT = "OpenMetadata Exasol CLI column comment"
 DB_PORT = 8563
@@ -85,6 +87,10 @@ class ExasolCliTest(CliCommonDB.TestSuite, SQACommonMethods):
             col_char CHAR(1),
             col_varchar VARCHAR(1)
         );
+    """
+
+    comment_schema_query: str = f"""
+        COMMENT ON SCHEMA {SCHEMA_NAME} IS '{SCHEMA_COMMENT}';
     """
 
     comment_column_query: str = f"""
@@ -179,6 +185,7 @@ class ExasolCliTest(CliCommonDB.TestSuite, SQACommonMethods):
         with cls.engine.connect() as connection:
             connection.execute(text(f"CREATE SCHEMA IF NOT EXISTS {SCHEMA_NAME}"))
             connection.execute(text("CREATE SCHEMA IF NOT EXISTS IGNORE_SCHEMA"))
+            connection.execute(text(cls.comment_schema_query))
             connection.execute(text(cls.create_table_query))
             connection.execute(text(cls.comment_column_query))
             connection.execute(text(cls.comment_table_query))
@@ -350,12 +357,22 @@ class ExasolCliTest(CliCommonDB.TestSuite, SQACommonMethods):
         self.assertEqual(column_by_name["col_boolean"].description.root, COLUMN_COMMENT)
         self.assertIsNone(column_by_name["col_date"].description)
 
+    def assert_schema_metadata(self) -> None:
+        schema = self.openmetadata.get_by_name(
+            entity=DatabaseSchema,
+            fqn=f"{SERVICE_NAME}.default.{SCHEMA_NAME}",
+        )
+
+        self.assertIsNotNone(schema)
+        self.assertEqual(schema.description.root, SCHEMA_COMMENT)
+
     @pytest.mark.order(100)
-    def test_table_metadata_contains_comments(self) -> None:
+    def test_metadata_contains_comments(self) -> None:
         self.build_config_file(E2EType.INGEST_DB_FILTER_TABLE, {"excludes": self.get_excludes_tables()})
         result = self.run_command()
         sink_status, source_status = self.retrieve_statuses(result)
         self.assert_filtered_tables_excludes(source_status, sink_status)
+        self.assert_schema_metadata()
         self.assert_table_metadata()
 
     @staticmethod
