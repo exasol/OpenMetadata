@@ -167,7 +167,7 @@
     "supportsMetadataExtraction": {
       "title": "Supports Metadata Extraction",
       "description": "Supports Metadata Extraction.",
-      "type": "boolean",
+      "type": "boolean",g
       "default": true
     },
     "supportsUsageExtraction": {
@@ -183,6 +183,12 @@
     "supportsProfiler": {
       "title": "Supports Profiler",
       "description": "Supports Profiler",
+      "type": "boolean",
+      "default": true
+    },
+    "supportsQueryComment": {
+      "title": "Supports Query Comment",
+      "description": "For Database Services using SQLAlchemy, True to enable running a comment for all queries run from OpenMetadata.",
       "type": "boolean",
       "default": true
     }

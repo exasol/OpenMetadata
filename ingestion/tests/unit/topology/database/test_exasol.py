@@ -18,12 +18,15 @@ from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import MagicMock, patch
 
+from sqlalchemy import event, text
+
 from metadata.generated.schema.entity.services.connections.database.exasolConnection import (
     ExasolConnection,
 )
 from metadata.generated.schema.metadataIngestion.workflow import (
     OpenMetadataWorkflowConfig,
 )
+from metadata.ingestion.connections.builders import create_generic_db_connection
 from metadata.ingestion.source.database.common_db_source import CommonDbSourceService
 from metadata.ingestion.source.database.exasol.metadata import ExasolSource
 from metadata.ingestion.source.database.exasol.queries import (
@@ -186,3 +189,18 @@ def test_exasol_connection_supports_profiler():
     connection = ExasolConnection(username="username", password="password", hostPort="localhost:8563")
 
     assert connection.supportsProfiler
+
+
+def test_exasol_engine_tags_statements_with_the_openmetadata_header():
+    """Without supportsQueryComment the engine builder attaches no listener; exasol/queries.py filters this exact header."""
+    connection = ExasolConnection(username="username", password="password", hostPort="localhost:8563")
+    engine = create_generic_db_connection(connection, lambda _: "sqlite://", lambda _: {})
+    executed = []
+    event.listen(engine, "before_cursor_execute", lambda _c, _cur, statement, *_: executed.append(statement))
+
+    with engine.connect() as sqlite_connection:
+        sqlite_connection.execute(text("SELECT 1"))
+
+    assert len(executed) == 1
+    assert executed[0].startswith('/* {"app": "OpenMetadata", "version": ')
+    assert executed[0].endswith("*/\nSELECT 1")
