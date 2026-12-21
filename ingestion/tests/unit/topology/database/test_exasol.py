@@ -16,7 +16,7 @@ Test Exasol using the topology
 from datetime import datetime
 from types import SimpleNamespace
 from unittest import TestCase
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from metadata.generated.schema.entity.services.connections.database.exasolConnection import (
     ExasolConnection,
@@ -24,8 +24,12 @@ from metadata.generated.schema.entity.services.connections.database.exasolConnec
 from metadata.generated.schema.metadataIngestion.workflow import (
     OpenMetadataWorkflowConfig,
 )
+from metadata.ingestion.source.database.common_db_source import CommonDbSourceService
 from metadata.ingestion.source.database.exasol.metadata import ExasolSource
-from metadata.ingestion.source.database.exasol.queries import EXASOL_SQL_STATEMENT
+from metadata.ingestion.source.database.exasol.queries import (
+    EXASOL_GET_SCHEMA_COMMENTS,
+    EXASOL_SQL_STATEMENT,
+)
 from metadata.ingestion.source.database.exasol.usage import ExasolUsageSource
 
 mock_exasol_config = {
@@ -96,6 +100,85 @@ class ExasolUsageTest(TestCase):
         assert "LIMIT 250" in sql
         assert "CONVERT_TZ(TO_TIMESTAMP('2025-01-01 00:00:00'), 'UTC', DBTIMEZONE)" in sql
         assert "CONVERT_TZ(TO_TIMESTAMP('2025-01-02 00:00:00'), 'UTC', DBTIMEZONE)" in sql
+
+
+class ExasolSchemaDescriptionTest(TestCase):
+    """The source loads all schema comments in one query and serves descriptions from that map."""
+
+    def setUp(self):
+        self.source = ExasolSource.__new__(ExasolSource)
+        self.source.engine = MagicMock()
+        self.dialect = self.source.engine.dialect
+
+    def load(self, comments):
+        # The dialect already normalizes names, so the keys are what the inspector hands out.
+        self.dialect.get_multi_schema_comment.return_value = {
+            schema: {"text": text} for schema, text in comments.items()
+        }
+        self.source.set_schema_description_map()
+
+    def test_comment_becomes_the_description_under_the_inspector_name(self):
+        self.load({"retail": "Retail data"})
+
+        assert self.source.get_schema_description("retail") == "Retail data"
+
+    def test_one_query_serves_all_schemas(self):
+        self.dialect.get_multi_schema_comment.return_value = {
+            "retail": {"text": "Retail data"},
+            "staging": {"text": "Staging data"},
+        }
+
+        with patch.object(CommonDbSourceService, "get_database_names", return_value=iter(["db1", "db2"])):
+            databases = list(self.source.get_database_names())
+            descriptions = [self.source.get_schema_description(schema) for schema in ("retail", "staging", "retail")]
+
+        assert databases == ["db1", "db2"]
+        assert descriptions == ["Retail data", "Staging data", "Retail data"]
+        self.dialect.get_multi_schema_comment.assert_called_once()
+
+    def test_schema_without_comment_has_no_description(self):
+        self.load({"staging": None})
+
+        assert self.source.get_schema_description("staging") is None
+
+    def test_empty_comment_has_no_description(self):
+        self.load({"empty": ""})
+
+        assert self.source.get_schema_description("empty") is None
+
+    def test_unknown_schema_has_no_description(self):
+        self.load({})
+
+        assert self.source.get_schema_description("missing") is None
+
+
+class ExasolSchemaDescriptionFallbackTest(TestCase):
+    """Without sqlalchemy-exasol >= 7.3.0 (Python < 3.11.5) the source reads EXA_ALL_SCHEMAS itself."""
+
+    def setUp(self):
+        self.source = ExasolSource.__new__(ExasolSource)
+        self.source.engine = MagicMock()
+        dialect = self.source.engine.dialect
+        del dialect.get_multi_schema_comment
+        dialect.normalize_name.side_effect = str.lower
+        self.connection = self.source.engine.connect.return_value.__enter__.return_value
+
+    def load(self, rows):
+        self.connection.execute.return_value.mappings.return_value = rows
+        self.source.set_schema_description_map()
+
+    def test_comment_becomes_the_description_under_the_inspector_name(self):
+        self.load([{"schema": "RETAIL", "comment": "Retail data"}, {"schema": "STAGING", "comment": None}])
+
+        assert self.source.get_schema_description("retail") == "Retail data"
+        assert self.source.get_schema_description("staging") is None
+        (statement,) = self.connection.execute.call_args.args
+        assert str(statement) == EXASOL_GET_SCHEMA_COMMENTS
+
+    def test_empty_comment_has_no_description(self):
+        self.load([{"schema": "EMPTY", "comment": ""}])
+
+        assert self.source.get_schema_description("empty") is None
 
 
 def test_exasol_connection_supports_profiler():
