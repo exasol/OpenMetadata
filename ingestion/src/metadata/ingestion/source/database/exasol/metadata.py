@@ -49,7 +49,7 @@ class ExasolSource(CommonDbSourceService):
                 comments = get_multi_schema_comment(connection)
                 self.schema_desc_map = {schema: comment["text"] for schema, comment in comments.items()}
             else:
-                # sqlalchemy-exasol < 7.3.0 (the last release for Python < 3.11.5) has no schema comment reflection.
+                # sqlalchemy-exasol < 7.3.0 (7.2.0 is the last release for Python < 3.11.5) has no schema comment reflection.
                 rows = connection.execute(text(EXASOL_GET_SCHEMA_COMMENTS)).mappings()
                 # EXA_ALL_SCHEMAS stores names as created (upper case); the inspector hands out normalized ones.
                 self.schema_desc_map = {dialect.normalize_name(row["schema"]): row["comment"] for row in rows}
