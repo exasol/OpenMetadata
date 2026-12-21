@@ -24,6 +24,7 @@ from metadata.generated.schema.entity.services.connections.database.exasolConnec
 from metadata.generated.schema.metadataIngestion.workflow import (
     OpenMetadataWorkflowConfig,
 )
+from metadata.ingestion.source.database.common_db_source import CommonDbSourceService
 from metadata.ingestion.source.database.exasol.metadata import ExasolSource
 from metadata.ingestion.source.database.exasol.queries import (
     EXASOL_GET_SCHEMA_COMMENTS,
@@ -122,11 +123,17 @@ class ExasolSchemaDescriptionTest(TestCase):
         assert self.source.get_schema_description("retail") == "Retail data"
 
     def test_one_query_serves_all_schemas(self):
-        self.load({"retail": "Retail data", "staging": None})
+        self.dialect.get_multi_schema_comment.return_value = {
+            "retail": {"text": "Retail data"},
+            "staging": {"text": "Staging data"},
+        }
 
-        self.source.get_schema_description("retail")
-        self.source.get_schema_description("staging")
+        with patch.object(CommonDbSourceService, "get_database_names", return_value=iter(["db1", "db2"])):
+            databases = list(self.source.get_database_names())
+            descriptions = [self.source.get_schema_description(schema) for schema in ("retail", "staging", "retail")]
 
+        assert databases == ["db1", "db2"]
+        assert descriptions == ["Retail data", "Staging data", "Retail data"]
         self.dialect.get_multi_schema_comment.assert_called_once()
 
     def test_schema_without_comment_has_no_description(self):
