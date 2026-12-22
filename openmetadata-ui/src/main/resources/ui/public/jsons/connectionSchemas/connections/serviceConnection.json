@@ -21560,7 +21560,7 @@
                     },
                     "supportsQueryComment": {
                       "title": "Supports Query Comment",
-                      "description": "For Database Services using SQLAlchemy, True to enable running a comment for all queries run from OpenMetadata.",
+                      "description": "For Database Services using SQLAlchemy, True to add a comment to all queries run from OpenMetadata.",
                       "type": "boolean",
                       "default": true
                     }
@@ -60754,7 +60754,7 @@
                     },
                     "supportsQueryComment": {
                       "title": "Supports Query Comment",
-                      "description": "For Database Services using SQLAlchemy, True to enable running a comment for all queries run from OpenMetadata.",
+                      "description": "For Database Services using SQLAlchemy, True to add a comment to all queries run from OpenMetadata.",
                       "type": "boolean",
                       "default": true
                     }
