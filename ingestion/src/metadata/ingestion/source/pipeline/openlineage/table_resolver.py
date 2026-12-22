@@ -41,6 +41,7 @@ NAMESPACE_SCHEME_TO_SERVICE_TYPE: dict[str, DatabaseServiceType] = {
     "bigquery": DatabaseServiceType.BigQuery,
     "cassandra": DatabaseServiceType.Cassandra,
     "db2": DatabaseServiceType.Db2,
+    "exasol": DatabaseServiceType.Exasol,
     "hive": DatabaseServiceType.Hive,
     "mssql": DatabaseServiceType.Mssql,
     "mysql": DatabaseServiceType.Mysql,

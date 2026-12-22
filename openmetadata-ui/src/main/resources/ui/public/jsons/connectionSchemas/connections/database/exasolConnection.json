@@ -180,6 +180,11 @@
       "type": "boolean",
       "default": true
     },
+    "supportsDBTExtraction": {
+      "description": "Supports DBT Extraction.",
+      "type": "boolean",
+      "default": true
+    },
     "supportsProfiler": {
       "title": "Supports Profiler",
       "description": "Supports Profiler",
