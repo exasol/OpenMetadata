@@ -24,6 +24,7 @@ INVENTORY = ContractInventory(
             "classification.tags",
             "lineage.view",
             "usage.queries",
+            "dbt.lineage",
             "filter.schema.include-one",
             "filter.schema.exclude-wins",
             "filter.table.include-one",
@@ -46,6 +47,7 @@ INVENTORY = ContractInventory(
             "catalog": "supportsMetadataExtraction",
             "usage": "supportsUsageExtraction",
             "lineage": "supportsLineageExtraction",
+            "dbt": "supportsDBTExtraction",
         }.items()
     },
 )

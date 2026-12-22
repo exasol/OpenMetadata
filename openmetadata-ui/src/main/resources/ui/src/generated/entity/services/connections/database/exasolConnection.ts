@@ -36,11 +36,16 @@ export interface ExasolConnection {
      * SQLAlchemy driver scheme options.
      */
     scheme?:                     ExasolScheme;
+    supportsDBTExtraction?:      boolean;
     supportsLineageExtraction?:  boolean;
     supportsMetadataExtraction?: boolean;
     supportsProfiler?:           boolean;
-    supportsQueryComment?:       boolean;
-    supportsUsageExtraction?:    boolean;
+    /**
+     * For Database Services using SQLAlchemy, True to add a comment to all queries run from
+     * OpenMetadata.
+     */
+    supportsQueryComment?:    boolean;
+    supportsUsageExtraction?: boolean;
     /**
      * Regex to only include/exclude tables that matches the pattern.
      */

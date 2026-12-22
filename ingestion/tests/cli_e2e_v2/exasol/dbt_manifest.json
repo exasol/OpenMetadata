@@ -1,0 +1,236 @@
+{
+ "metadata": {
+  "dbt_schema_version": "https://schemas.getdbt.com/dbt/manifest/v12.json",
+  "dbt_version": "1.12.8",
+  "generated_at": "__E2E_GENERATED_AT__",
+  "invocation_id": "00000000-0000-0000-0000-000000000000",
+  "project_name": "e2e_shop",
+  "project_id": "385c6993a423feb1ca8af98767327bd7",
+  "send_anonymous_usage_stats": false,
+  "adapter_type": "exasol",
+  "quoting": {
+   "database": false,
+   "schema": false,
+   "identifier": false,
+   "column": null
+  },
+  "run_started_at": "__E2E_GENERATED_AT__"
+ },
+ "nodes": {
+  "model.e2e_shop.customer_names": {
+   "database": "__E2E_DATABASE__",
+   "schema": "__E2E_SCHEMA__",
+   "name": "customer_names",
+   "resource_type": "model",
+   "package_name": "e2e_shop",
+   "path": "customer_names.sql",
+   "original_file_path": "models/customer_names.sql",
+   "unique_id": "model.e2e_shop.customer_names",
+   "fqn": [
+    "e2e_shop",
+    "customer_names"
+   ],
+   "alias": "customer_names",
+   "checksum": {
+    "name": "sha256",
+    "checksum": "7daa060be9dcb5e0690f9d35e90d85514fec7ed5eac7830fc25d3f0b25e4b073"
+   },
+   "config": {
+    "enabled": true,
+    "alias": null,
+    "schema": null,
+    "database": null,
+    "tags": [],
+    "meta": {},
+    "group": null,
+    "static_analysis": null,
+    "materialized": "table",
+    "incremental_strategy": null,
+    "batch_size": null,
+    "lookback": 1,
+    "begin": null,
+    "persist_docs": {},
+    "post-hook": [],
+    "pre-hook": [],
+    "quoting": {},
+    "column_types": {},
+    "full_refresh": null,
+    "unique_key": null,
+    "on_schema_change": "ignore",
+    "on_configuration_change": "apply",
+    "grants": {},
+    "packages": [],
+    "docs": {
+     "show": true,
+     "node_color": null
+    },
+    "contract": {
+     "enforced": false,
+     "alias_types": true
+    },
+    "event_time": null,
+    "concurrent_batches": null,
+    "access": "protected",
+    "freshness": null,
+    "on_error": null,
+    "latest_version_pointer": {
+     "enabled": null,
+     "alias": null
+    }
+   },
+   "tags": [],
+   "description": "",
+   "columns": {},
+   "meta": {},
+   "group": null,
+   "docs": {
+    "show": true,
+    "node_color": null
+   },
+   "patch_path": null,
+   "build_path": "target/run/e2e_shop/models/customer_names.sql",
+   "unrendered_config": {
+    "materialized": "table"
+   },
+   "created_at": 1797941530.627938,
+   "relation_name": "__E2E_SCHEMA__.customer_names",
+   "raw_code": "{{ config(materialized='table') }}\nselect\n    id as customer_id,\n    first_name,\n    last_name\nfrom {{ source('raw', 'customers') }}",
+   "doc_blocks": [],
+   "language": "sql",
+   "refs": [],
+   "sources": [
+    [
+     "raw",
+     "customers"
+    ]
+   ],
+   "metrics": [],
+   "functions": [],
+   "depends_on": {
+    "macros": [],
+    "nodes": [
+     "source.e2e_shop.raw.customers"
+    ]
+   },
+   "compiled_path": "target/compiled/e2e_shop/models/customer_names.sql",
+   "compiled": true,
+   "compiled_code": "\nselect\n    id as customer_id,\n    first_name,\n    last_name\nfrom __E2E_SCHEMA__.customers",
+   "extra_ctes_injected": true,
+   "extra_ctes": [],
+   "contract": {
+    "enforced": false,
+    "alias_types": true,
+    "checksum": null
+   },
+   "access": "protected",
+   "constraints": [],
+   "version": null,
+   "latest_version": null,
+   "deprecation_date": null,
+   "primary_key": [],
+   "time_spine": null
+  }
+ },
+ "sources": {
+  "source.e2e_shop.raw.customers": {
+   "database": "__E2E_DATABASE__",
+   "schema": "__E2E_SCHEMA__",
+   "name": "customers",
+   "resource_type": "source",
+   "package_name": "e2e_shop",
+   "path": "models/sources.yml",
+   "original_file_path": "models/sources.yml",
+   "unique_id": "source.e2e_shop.raw.customers",
+   "fqn": [
+    "e2e_shop",
+    "raw",
+    "customers"
+   ],
+   "source_name": "raw",
+   "source_description": "",
+   "loader": "",
+   "identifier": "customers",
+   "quoting": {
+    "database": null,
+    "schema": null,
+    "identifier": null,
+    "column": null
+   },
+   "loaded_at_field": null,
+   "loaded_at_query": null,
+   "freshness": {
+    "warn_after": {
+     "count": null,
+     "period": null
+    },
+    "error_after": {
+     "count": null,
+     "period": null
+    },
+    "filter": null
+   },
+   "external": null,
+   "description": "",
+   "columns": {},
+   "meta": {},
+   "source_meta": {},
+   "tags": [],
+   "config": {
+    "enabled": true,
+    "event_time": null,
+    "freshness": {
+     "warn_after": {
+      "count": null,
+      "period": null
+     },
+     "error_after": {
+      "count": null,
+      "period": null
+     },
+     "filter": null
+    },
+    "loaded_at_field": null,
+    "loaded_at_query": null,
+    "meta": {},
+    "tags": [],
+    "static_analysis": null
+   },
+   "patch_path": null,
+   "unrendered_config": {
+    "loaded_at_field": null,
+    "loaded_at_query": null,
+    "meta": {},
+    "tags": []
+   },
+   "relation_name": "__E2E_SCHEMA__.customers",
+   "created_at": 1797941530.7310774,
+   "unrendered_database": null,
+   "unrendered_schema": "{{ target.schema }}",
+   "doc_blocks": []
+  }
+ },
+ "macros": {},
+ "docs": {},
+ "exposures": {},
+ "metrics": {},
+ "groups": {},
+ "selectors": {},
+ "disabled": {},
+ "parent_map": {
+  "model.e2e_shop.customer_names": [
+   "source.e2e_shop.raw.customers"
+  ],
+  "source.e2e_shop.raw.customers": []
+ },
+ "child_map": {
+  "model.e2e_shop.customer_names": [],
+  "source.e2e_shop.raw.customers": [
+   "model.e2e_shop.customer_names"
+  ]
+ },
+ "group_map": {},
+ "saved_queries": {},
+ "semantic_models": {},
+ "unit_tests": {},
+ "functions": {}
+}
