@@ -39,6 +39,7 @@ export interface ExasolConnection {
     supportsLineageExtraction?:  boolean;
     supportsMetadataExtraction?: boolean;
     supportsProfiler?:           boolean;
+    supportsQueryComment?:       boolean;
     supportsUsageExtraction?:    boolean;
     /**
      * Regex to only include/exclude tables that matches the pattern.
